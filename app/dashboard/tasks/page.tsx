@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -52,14 +52,33 @@ export default function TasksPage() {
         is_assignment: false
     })
 
-    const supabase = createClient()
+    const [supabase] = useState(() => createClient())
+
+    const fetchTasks = useCallback(async () => {
+        setLoading(true)
+        const { data, error } = await supabase
+            .from('tasks')
+            .select('*')
+            .order('created_at', { ascending: false })
+
+        if (error) {
+            console.error('Error fetching tasks:', error)
+        } else {
+            setTasks(data || [])
+        }
+        setLoading(false)
+    }, [supabase])
 
     // Load user info and tasks
     useEffect(() => {
-        const email = document.cookie.split('; ').find(row => row.startsWith('user_email='))?.split('=')[1]
-        const role = document.cookie.split('; ').find(row => row.startsWith('user_role='))?.split('=')[1]
-        if (email) setUserEmail(email)
-        if (role) setUserRole(role)
+        const fetchUser = async () => {
+            const { data: { user } } = await supabase.auth.getUser()
+            if (user) {
+                setUserEmail(user.email || '')
+                setUserRole(user.user_metadata?.role || '')
+            }
+        }
+        fetchUser()
 
         fetchTasks()
 
@@ -78,22 +97,7 @@ export default function TasksPage() {
         return () => {
             supabase.removeChannel(channel)
         }
-    }, [])
-
-    const fetchTasks = async () => {
-        setLoading(true)
-        const { data, error } = await supabase
-            .from('tasks')
-            .select('*')
-            .order('created_at', { ascending: false })
-
-        if (error) {
-            console.error('Error fetching tasks:', error)
-        } else {
-            setTasks(data || [])
-        }
-        setLoading(false)
-    }
+    }, [fetchTasks, supabase])
 
     const filteredTasks = filter === 'all'
         ? tasks

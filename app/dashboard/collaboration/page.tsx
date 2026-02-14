@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Users, Share2, MessageCircle, Send, FileText, ClipboardList, X, User } from 'lucide-react'
 import { cn } from '@/utils/cn'
 import { INITIAL_TASKS, INITIAL_NOTES, Task, Note } from '@/lib/data'
+import { createClient } from '@/utils/supabase/client'
 
 interface SharedItem {
     id: string
@@ -63,12 +64,18 @@ export default function CollaborationPage() {
     const [userEmail, setUserEmail] = useState('student123@gmail.com')
     const [userName, setUserName] = useState('Alex Morgan')
 
+    const [supabase] = useState(() => createClient())
+
     useEffect(() => {
-        const email = document.cookie.split('; ').find(row => row.startsWith('user_email='))?.split('=')[1]
-        const name = document.cookie.split('; ').find(row => row.startsWith('user_name='))?.split('=')[1]
-        if (email) setUserEmail(email)
-        if (name) setUserName(decodeURIComponent(name))
-    }, [])
+        const fetchUser = async () => {
+            const { data: { user } } = await supabase.auth.getUser()
+            if (user) {
+                setUserEmail(user.email || '')
+                setUserName(user.user_metadata?.full_name || '')
+            }
+        }
+        fetchUser()
+    }, [supabase])
 
     const sharedWithMe = sharedItems.filter(item => item.sharedWith === userEmail)
     const sharedByMe = sharedItems.filter(item => item.sharedBy === userEmail)

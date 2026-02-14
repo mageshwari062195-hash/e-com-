@@ -1,60 +1,79 @@
 'use server'
 
-import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
-
-// Simple hardcoded credentials
-const USERS: Record<string, { password: string; role: string; name: string }> = {
-    'student123@gmail.com': { password: '12345', role: 'student', name: 'Alex Morgan' },
-    'teacher123@gmail.com': { password: '12345', role: 'teacher', name: 'Prof. Sarah Jenkins' },
-}
+import { createClient } from '@/utils/supabase/server'
 
 export async function login(formData: FormData) {
     const email = formData.get('email') as string
     const password = formData.get('password') as string
 
-    const user = USERS[email]
+    const supabase = await createClient()
 
-    if (!user || user.password !== password) {
-        return { error: 'Invalid credentials. Please try again.' }
+    const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+    })
+
+    if (error) {
+        return { error: error.message }
     }
 
-    // Set a simple cookie to track the logged-in user
-    const cookieStore = await cookies()
-    cookieStore.set('user_email', email, { httpOnly: true, secure: false, path: '/' })
-    cookieStore.set('user_role', user.role, { httpOnly: true, secure: false, path: '/' })
-    cookieStore.set('user_name', user.name, { httpOnly: true, secure: false, path: '/' })
+    // specific role redirection
+    const { data: { user } } = await supabase.auth.getUser()
+    const role = user?.user_metadata?.role
 
-    // Redirect based on role
-    if (user.role === 'student') {
+    if (role === 'student') {
         redirect('/dashboard/student')
-    } else {
+    } else if (role === 'teacher') {
         redirect('/dashboard/teacher')
+    } else {
+        redirect('/dashboard')
     }
 }
 
 export async function signup(formData: FormData) {
-    // For simplicity, signup is disabled - only use the hardcoded accounts
-    return { error: 'Signup is disabled. Please use the provided test accounts.' }
+    const email = formData.get('email') as string
+    const password = formData.get('password') as string
+    const fullName = formData.get('full_name') as string
+    const role = formData.get('role') as string
+
+    const supabase = await createClient()
+
+    const { error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+            data: {
+                full_name: fullName,
+                role: role,
+            },
+        },
+    })
+
+    if (error) {
+        return { error: error.message }
+    }
+
+    return { success: 'Account created successfully! Please check your email to confirm.' }
 }
 
 export async function logout() {
-    const cookieStore = await cookies()
-    cookieStore.delete('user_email')
-    cookieStore.delete('user_role')
-    cookieStore.delete('user_name')
+    const supabase = await createClient()
+    await supabase.auth.signOut()
     redirect('/login')
 }
 
 export async function getUser() {
-    const cookieStore = await cookies()
-    const email = cookieStore.get('user_email')?.value
-    const role = cookieStore.get('user_role')?.value
-    const name = cookieStore.get('user_name')?.value
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
 
-    if (!email || !role) {
+    if (!user) {
         return null
     }
 
-    return { email, role, name }
+    return {
+        email: user.email,
+        role: user.user_metadata?.role,
+        name: user.user_metadata?.full_name
+    }
 }

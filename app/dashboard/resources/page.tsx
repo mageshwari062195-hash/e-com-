@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Plus, Search, Bookmark, BookmarkCheck, FileText, Video, Link2, File, ExternalLink, Trash2, Filter } from 'lucide-react'
 import { cn } from '@/utils/cn'
 import { INITIAL_RESOURCES, Resource } from '@/lib/data'
+import { createClient } from '@/utils/supabase/client'
 
 const typeIcons = {
     pdf: FileText,
@@ -30,6 +31,7 @@ export default function ResourcesPage() {
     const [searchQuery, setSearchQuery] = useState('')
     const [filterType, setFilterType] = useState<'all' | Resource['type']>('all')
     const [userRole, setUserRole] = useState<string>('student')
+    const [supabase] = useState(() => createClient())
 
     const [newResource, setNewResource] = useState({
         title: '',
@@ -41,10 +43,14 @@ export default function ResourcesPage() {
     })
 
     useEffect(() => {
-        // Get user role from cookie
-        const role = document.cookie.split('; ').find(row => row.startsWith('user_role='))?.split('=')[1]
-        if (role) setUserRole(role)
-    }, [])
+        const fetchUser = async () => {
+            const { data: { user } } = await supabase.auth.getUser()
+            if (user) {
+                setUserRole(user.user_metadata?.role || 'student')
+            }
+        }
+        fetchUser()
+    }, [supabase])
 
     const filteredResources = resources.filter(resource => {
         const matchesSearch = resource.title.toLowerCase().includes(searchQuery.toLowerCase()) ||

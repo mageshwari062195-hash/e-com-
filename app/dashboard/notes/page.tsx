@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -39,13 +39,32 @@ export default function NotesPage() {
         is_shared: false
     })
 
-    const supabase = createClient()
+    const [supabase] = useState(() => createClient())
+
+    const fetchNotes = useCallback(async () => {
+        setLoading(true)
+        const { data, error } = await supabase
+            .from('notes')
+            .select('*')
+            .order('created_at', { ascending: false })
+
+        if (error) {
+            console.error('Error fetching notes:', error)
+        } else {
+            setNotes(data || [])
+        }
+        setLoading(false)
+    }, [supabase])
 
     useEffect(() => {
-        const email = document.cookie.split('; ').find(row => row.startsWith('user_email='))?.split('=')[1]
-        const role = document.cookie.split('; ').find(row => row.startsWith('user_role='))?.split('=')[1]
-        if (email) setUserEmail(email)
-        if (role) setUserRole(role)
+        const fetchUser = async () => {
+            const { data: { user } } = await supabase.auth.getUser()
+            if (user) {
+                setUserEmail(user.email || '')
+                setUserRole(user.user_metadata?.role || '')
+            }
+        }
+        fetchUser()
 
         fetchNotes()
 
@@ -64,22 +83,7 @@ export default function NotesPage() {
         return () => {
             supabase.removeChannel(channel)
         }
-    }, [])
-
-    const fetchNotes = async () => {
-        setLoading(true)
-        const { data, error } = await supabase
-            .from('notes')
-            .select('*')
-            .order('created_at', { ascending: false })
-
-        if (error) {
-            console.error('Error fetching notes:', error)
-        } else {
-            setNotes(data || [])
-        }
-        setLoading(false)
-    }
+    }, [fetchNotes, supabase])
 
     // Filter: Students see their own notes + shared notes from teachers
     // Teachers see all their own notes

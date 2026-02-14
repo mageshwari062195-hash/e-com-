@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Plus, Play, Trophy, Clock, CheckCircle, X, ChevronRight, ArrowLeft } from 'lucide-react'
 import { cn } from '@/utils/cn'
 import { INITIAL_QUIZZES, Quiz, QuizAttempt } from '@/lib/data'
+import { createClient } from '@/utils/supabase/client'
 
 export default function QuizzesPage() {
     const [quizzes, setQuizzes] = useState<Quiz[]>(INITIAL_QUIZZES)
@@ -18,6 +19,7 @@ export default function QuizzesPage() {
     const [showResults, setShowResults] = useState(false)
     const [userRole, setUserRole] = useState<string>('student')
     const [showForm, setShowForm] = useState(false)
+    const [supabase] = useState(() => createClient())
 
     // Quiz creation state
     const [newQuiz, setNewQuiz] = useState({
@@ -28,9 +30,14 @@ export default function QuizzesPage() {
     })
 
     useEffect(() => {
-        const role = document.cookie.split('; ').find(row => row.startsWith('user_role='))?.split('=')[1]
-        if (role) setUserRole(role)
-    }, [])
+        const fetchUser = async () => {
+            const { data: { user } } = await supabase.auth.getUser()
+            if (user) {
+                setUserRole(user.user_metadata?.role || 'student')
+            }
+        }
+        fetchUser()
+    }, [supabase])
 
     const startQuiz = (quiz: Quiz) => {
         setActiveQuiz(quiz)
